@@ -4,7 +4,7 @@ import {
   BUNDLED_SKILL_DEFINITIONS,
   V1_SKILL_PACKAGE_CATALOG,
   auditBundledSkillDefinitions,
-  listSkills,
+  readCurrentAuthoredV1AuditRevisions,
 } from '../backend/src/kory/skills';
 import { evaluateSkillPromotion } from '../backend/src/kory/skill-evaluations';
 import {
@@ -28,11 +28,7 @@ let ledger = syncV1AuditLedger(
   },
 );
 
-const activeRevisions = new Map(
-  listSkills(projectRoot)
-    .filter((skill) => skill.state === 'active' && skill.validation.valid)
-    .map((skill) => [skill.name, skill]),
-);
+const activeRevisions = readCurrentAuthoredV1AuditRevisions(V1_SKILL_PACKAGE_CATALOG.packages);
 const promotionGates = new Map(
   V1_SKILL_PACKAGE_CATALOG.packages.flatMap((skillPackage) => {
     const revision = activeRevisions.get(skillPackage.sidecar.name);
@@ -66,6 +62,19 @@ const counts = ledger.records.reduce<Record<string, number>>((accumulator, recor
   return accumulator;
 }, {});
 
+// Persisted audit progress is historical for packages without an exact current
+// authored revision. Reconciliation above intentionally omitted those gates.
+const auditRows = new Map(ledger.records.map((record) => [record.skill, record]));
+const currentAuthoredStatusCounts: Record<string, number> = {};
+const unavailableAuthoredRevisions: string[] = [];
+for (const skillPackage of V1_SKILL_PACKAGE_CATALOG.packages) {
+  const name = skillPackage.sidecar.name;
+  const record = activeRevisions.has(name) ? auditRows.get(name) : undefined;
+  const status = record?.v1Status ?? 'unavailable';
+  if (!record) unavailableAuthoredRevisions.push(name);
+  currentAuthoredStatusCounts[status] = (currentAuthoredStatusCounts[status] ?? 0) + 1;
+}
+
 console.log(
   JSON.stringify(
     {
@@ -73,6 +82,10 @@ console.log(
       librarySize: ledger.librarySize,
       packageCount: V1_SKILL_PACKAGE_CATALOG.packages.length,
       statusCounts: counts,
+      statusCountsBasis: 'persisted-audit-ledger',
+      currentAuthoredStatusCounts,
+      currentAuthoredStatusCountsBasis: 'exact-authored-revision-after-audit-reconciliation',
+      unavailableAuthoredRevisions,
     },
     null,
     2,

@@ -35,6 +35,7 @@ import { PROJECT_ROOT } from '../runtime/paths';
 import { EMBEDDED_BUNDLED_V1_PACK } from './bundled-v1-pack-pin';
 import { BundledV1PackError } from './bundled-v1-pack';
 import {
+  fingerprintV1SkillContract,
   initialV1SkillContract,
   loadV1SkillPackages,
   type V1CompiledSkillPackage,
@@ -3249,6 +3250,70 @@ export function observeSkillInventoryForHealth(
     identities,
     cloneRevisions: () => entries.flatMap((entry) => cloneSkillRevisions(entry.revisions)),
   };
+}
+
+/**
+ * A reporting-only receipt for the current authored package. An active project
+ * revision or edited/missing personal copy cannot stand in for the bundled
+ * package in an official qualification census. Read existing personal files
+ * only: do not seed, replace, repair or scan the project skill library.
+ */
+export function readCurrentAuthoredV1AuditRevisions(
+  packages: readonly V1CompiledSkillPackage[],
+): ReadonlyMap<string, Pick<SkillRevision, 'name' | 'hash'>> {
+  const receipts = new Map<string, Pick<SkillRevision, 'name' | 'hash'>>();
+  const seen = new Set<string>();
+  const root = personalRoot();
+  for (const skillPackage of packages) {
+    const name = skillPackage.sidecar.name;
+    if (seen.has(name)) {
+      receipts.delete(name);
+      continue;
+    }
+    seen.add(name);
+    const packageHash = V1_PACKAGE_CONTRACTS_BY_NAME.get(name);
+    if (!packageHash) continue;
+    try {
+      const directory = join(root, name);
+      const directoryStat = lstatSync(directory);
+      if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) continue;
+      // The normal scanner prefers a v2 active sidecar, even an invalid one.
+      // Such a copy is not the exact shipped v1 revision; never read stale
+      // Markdown underneath it as the current official revision.
+      try {
+        lstatSync(sidecarPath(directory, 'active'));
+        continue;
+      } catch (error: unknown) {
+        if ((error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT') continue;
+      }
+      const path = join(directory, 'SKILL.md');
+      const stat = lstatSync(path);
+      if (!stat.isFile() || stat.isSymbolicLink()) continue;
+      const bytes = readFileSync(path);
+      const content = bytes.toString('utf8');
+      if (!Buffer.from(content, 'utf8').equals(bytes)) continue;
+      const bundled = getBundledSkillContent(name);
+      if (
+        bundled === null ||
+        canonicalSkillContentForHash(content) !== canonicalSkillContentForHash(bundled)
+      )
+        continue;
+      const revision = revisionFromContent(path, content, 'personal', 'active');
+      const expectedHash = packageBoundSkillRevisionHash(bundled, packageHash);
+      if (
+        revision.name !== name ||
+        !revision.validation.valid ||
+        revision.hash !== expectedHash ||
+        fingerprintV1SkillContract(skillPackage) !== packageHash
+      )
+        continue;
+      receipts.set(name, { name, hash: expectedHash });
+    } catch {
+      // Missing, changed or unreadable source is unavailable for this census.
+      // Do not substitute a revision or expose local contents/errors.
+    }
+  }
+  return receipts;
 }
 
 function isUnmodifiedBundledRevision(skill: SkillRevision): boolean {
