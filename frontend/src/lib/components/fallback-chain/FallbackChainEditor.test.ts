@@ -274,6 +274,65 @@ describe('FallbackChainEditor', () => {
     });
   });
 
+  it('shows only exact Freebuff account ladder choices and saves the unchanged wire value', async () => {
+    const first = 'freebuff-account:YQ:freebuff/catalog-alpha';
+    const second = 'freebuff-account:Yg:freebuff/catalog-alpha';
+    const absent = 'freebuff-account:Yw:freebuff/catalog-alpha';
+    const chain: DescribedFallbackChain = {
+      ...createEmptyFallbackChain(),
+      steps: [
+        { provider: 'freebuff', model: first, reasoningLevel: 'low' },
+        { provider: 'freebuff', model: second, reasoningLevel: 'medium' },
+        { provider: 'freebuff', model: absent, reasoningLevel: 'high' },
+      ],
+      stepStatuses: ['ready', 'ready', 'model_unverified'],
+    };
+    const onSave = vi.fn(async (_chain: FallbackChain): Promise<FallbackSaveResult> => ({
+      ok: true,
+    }));
+    render(FallbackChainEditor, {
+      chain,
+      options: [
+        { ...option('freebuff', first), reasoningLevels: ['minimal', 'low', 'high', 'max'] },
+        { ...option('freebuff', second), reasoningLevels: ['low', 'medium', 'xhigh'] },
+        { ...option('freebuff', absent), reasoningLevels: [] },
+      ],
+      onSave,
+    });
+    const firstControl = screen.getByRole('combobox', { name: 'Reasoning for fallback 1' });
+    const secondControl = screen.getByRole('combobox', { name: 'Reasoning for fallback 2' });
+    const absentControl = screen.getByRole('combobox', { name: 'Reasoning for fallback 3' });
+    expect(firstControl.textContent).toContain('Balanced');
+    expect(secondControl.textContent).toContain('Balanced');
+    expect(absentControl.textContent).toContain('high (not currently offered)');
+    expect(onSave).not.toHaveBeenCalled();
+    await fireEvent.click(absentControl);
+    const unavailableList = screen.getByRole('listbox', { name: 'Reasoning for fallback 3' });
+    expect(within(unavailableList).getAllByRole('option')).toHaveLength(2);
+    expect(
+      within(unavailableList)
+        .getByRole('option', { name: 'high (not currently offered)' })
+        .hasAttribute('disabled'),
+    ).toBe(true);
+    await fireEvent.click(absentControl);
+    await fireEvent.click(firstControl);
+    const firstList = screen.getByRole('listbox', { name: 'Reasoning for fallback 1' });
+    expect(within(firstList).getAllByRole('option')).toHaveLength(3);
+    expect(within(firstList).getByRole('option', { name: 'Balanced' })).toBeTruthy();
+    await fireEvent.click(within(firstList).getByRole('option', { name: 'High' }));
+    await vi.waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          steps: [
+            { provider: 'freebuff', model: first, reasoningLevel: 'high' },
+            { provider: 'freebuff', model: second, reasoningLevel: 'medium' },
+            { provider: 'freebuff', model: absent, reasoningLevel: 'high' },
+          ],
+        }),
+      ),
+    );
+  });
+
   it('highlights the step the chat is running on', () => {
     render(FallbackChainEditor, {
       chain: described([

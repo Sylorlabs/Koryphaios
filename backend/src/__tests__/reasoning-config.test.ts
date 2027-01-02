@@ -33,6 +33,45 @@ describe('buildReasoningConfigFromLevels (data-driven)', () => {
     expect(config?.options.find((option) => option.value === 'xhigh')?.label).toBe('Xhigh');
   });
 
+  test('matches Freebuff CLI effort labels while retaining exact wire values and order', () => {
+    const levels = ['minimal', 'low', 'high', 'max'];
+    const config = buildReasoningConfigFromLevels(levels, 'reasoning.effort', 'freebuff');
+    expect(config?.options.map(({ value, label }) => [value, label])).toEqual([
+      ['minimal', 'Instant'],
+      ['low', 'Balanced'],
+      ['high', 'High'],
+      ['max', 'Max'],
+    ]);
+    expect(config?.defaultValue).toBe(buildReasoningConfigFromLevels(levels)?.defaultValue);
+    expect(levels).toEqual(['minimal', 'low', 'high', 'max']);
+  });
+
+  test('names ordinary Freebuff ladders and does not invent a missing or future effort', () => {
+    const levels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+    const config = buildReasoningConfigFromLevels(levels, 'reasoning.effort', 'freebuff');
+    expect(config?.options.map(({ value, label }) => [value, label])).toEqual([
+      ['minimal', 'Minimal'],
+      ['low', 'Low'],
+      ['medium', 'Balanced'],
+      ['high', 'High'],
+      ['xhigh', 'Extra high'],
+      ['max', 'Max'],
+      ['ultra', 'Ultra'],
+    ]);
+    expect(
+      buildReasoningConfigFromLevels(levels, 'reasoning.effort', 'codex')?.options.find(
+        (option) => option.value === 'medium',
+      )?.label,
+    ).toBe('Medium');
+    expect(
+      buildReasoningConfigFromLevels(['future-rung'], 'reasoning.effort', 'freebuff')?.options.map(
+        ({ value, label }) => [value, label],
+      ),
+    ).toEqual([['future-rung', 'future-rung']]);
+    expect(buildReasoningConfigFromLevels([], 'reasoning.effort', 'freebuff')).toBeNull();
+    expect(buildReasoningConfigFromLevels(undefined, 'reasoning.effort', 'freebuff')).toBeNull();
+  });
+
   test('builds config from budget-token levels', () => {
     const config = buildReasoningConfigFromLevels(['0', '1024', '8192', '24576']);
     expect(config).not.toBeNull();
