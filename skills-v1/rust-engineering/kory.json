@@ -116,10 +116,10 @@
     {
       "url": "https://doc.rust-lang.org/book/",
       "sourceType": "official-docs",
-      "versionScope": "Current Rust book as available 2026-09-04",
+      "versionScope": "The Rust Programming Language, current book observed 2027-01-02; assumes Rust 1.99.1 or later and Rust 2024 Edition",
       "staleAfterDays": 60,
       "notes": "Ownership, lifetimes, traits, concurrency, and language guidance.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2027-01-02"
     },
     {
       "url": "https://doc.rust-lang.org/nomicon/send-and-sync.html",

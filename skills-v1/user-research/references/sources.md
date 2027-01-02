@@ -17,5 +17,5 @@ The MIT-licensed Rampstack `ux-research` skill has useful decision-first and met
 ## Verification record
 
 - GOV.UK research-planning, round-planning, and introductory guidance: verified 2026-09-04; recheck within 90 days or after material Service Manual changes.
-- AAPOR Best Practices for Survey Research: verified 2026-09-04; recheck within 120 days or after standards revisions.
+- [AAPOR Best Practices for Survey Research](https://aapor.org/standards-and-ethics/best-practices/): current public guidance reverified 2027-01-02 for survey-method fit, sample construction, questionnaire bias, weighting, uncertainty, and transparent reporting; no publication revision date stated on the observed page. Recheck within 120 days or after standards revisions.
 - Rampstack `ux-research`: GitHub `main` at `3d4510a94a76ead80122c691b5c480f92f3fbe40`, inspected 2026-10-03; repository license is MIT. The current skill still carries fixed participant-count, no-show, and incentive heuristics, so Kory continues to treat those as contextual examples rather than transferable evidence. Recheck within 30 days.

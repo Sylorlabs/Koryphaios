@@ -26,14 +26,19 @@ SQLite documentation defines transaction, WAL, foreign-key, and backup behavior.
 ## Maintained sources
 
 - **SQLite Write-Ahead Logging**: https://sqlite.org/wal.html
-  - Scope: SQLite documentation checked 2026-09-06.
+  - Scope: current public SQLite documentation reverified 2027-01-02.
   - Use: WAL concurrency, single-writer behavior, checkpointing, and same-host constraints.
 - **SQLite transactions**: https://sqlite.org/lang_transaction.html
-  - Scope: SQLite documentation checked 2026-09-06.
+  - Scope: current public SQLite documentation reverified 2027-01-02.
   - Use: implicit and explicit transaction behavior plus `BEGIN` modes.
 - **SQLite foreign keys**: https://sqlite.org/foreignkeys.html
-  - Scope: SQLite documentation checked 2026-09-06.
+  - Scope: current public SQLite documentation reverified 2027-01-02.
   - Use: foreign-key support and enforcement semantics.
 - **SQLite Backup API**: https://sqlite.org/backup.html
-  - Scope: SQLite documentation checked 2026-09-06.
+  - Scope: current public SQLite documentation reverified 2027-01-02.
   - Use: consistent online backup mechanics and alternatives.
+- **SQLite Database File Format**: https://sqlite.org/fileformat.html
+  - Scope: current public SQLite documentation checked 2027-01-02.
+  - Use: the documented database and journal file-state boundary, not proof of a particular application's crash recovery.
+
+The official [SQLite documentation index](https://sqlite.org/docs.html) and the specific pages above were reviewed together 2027-01-02 as one source record. This bounded review does not assert an actual linked-library version; recheck within 60 days.

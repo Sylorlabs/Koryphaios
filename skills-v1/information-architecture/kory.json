@@ -108,8 +108,8 @@
     {
       "url": "https://www.w3.org/WAI/tutorials/page-structure/",
       "sourceType": "official-docs",
-      "versionScope": "W3C WAI Page Structure Tutorial as available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "versionScope": "W3C WAI Page Structure Tutorial, last updated 2026-04-08; observed 2027-01-02",
+      "verifiedAt": "2027-01-02",
       "staleAfterDays": 120,
       "notes": "Authoritative guidance that structural regions and meaningful organization support navigation, orientation, and finding content."
     },
@@ -124,8 +124,8 @@
     {
       "url": "https://www.gov.uk/government/publications/govuk-topic-taxonomy-principles/govuk-taxonomy-principles",
       "sourceType": "official-docs",
-      "versionScope": "GOV.UK Taxonomy principles as published and available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "versionScope": "GOV.UK Taxonomy principles, published 2019-06-13; observed 2027-01-02",
+      "verifiedAt": "2027-01-02",
       "staleAfterDays": 120,
       "notes": "Operational evidence for domain-bounded taxonomies, distinguishable plain-language labels, user-language inputs, governance, and testing hierarchy strength. Numeric child-count guidance is GOV.UK-specific, not universal."
     },

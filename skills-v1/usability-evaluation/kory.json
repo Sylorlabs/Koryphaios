@@ -128,8 +128,8 @@
     {
       "url": "https://www.nngroup.com/articles/ten-usability-heuristics/",
       "sourceType": "community-pattern",
-      "versionScope": "Nielsen Norman Group usability-heuristics article as available 2026-09-04",
-      "verifiedAt": "2026-09-04",
+      "versionScope": "Nielsen Norman Group usability-heuristics article, last reviewed 2024-01-30; observed 2027-01-02",
+      "verifiedAt": "2027-01-02",
       "staleAfterDays": 120,
       "notes": "Primary-industry pattern source for structured expert inspection. Heuristics are treated as prompts for evidence and critique, not proof of representative-user usability or a universal severity model."
     },

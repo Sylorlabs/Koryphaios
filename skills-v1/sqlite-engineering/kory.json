@@ -99,10 +99,10 @@
     {
       "url": "https://sqlite.org/docs.html",
       "sourceType": "official-docs",
-      "versionScope": "SQLite documentation as available 2026-09-04",
+      "versionScope": "SQLite documentation index and linked transaction, WAL, foreign-key, backup and file-format documentation observed 2027-01-02; no linked runtime version asserted",
       "staleAfterDays": 60,
       "notes": "SQLite transactions, locking, SQL, file format, and deployment behavior.",
-      "verifiedAt": "2026-11-03"
+      "verifiedAt": "2027-01-02"
     }
   ],
   "authoringMaturity": "individual"

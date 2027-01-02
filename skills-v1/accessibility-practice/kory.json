@@ -150,16 +150,16 @@
     {
       "url": "https://developer.android.com/guide/topics/ui/accessibility/principles",
       "sourceType": "official-docs",
-      "versionScope": "Android accessibility principles available 2026-09-04",
-      "verifiedAt": "2026-11-03",
+      "versionScope": "Android accessibility principles, current public page last updated 2026-12-09 UTC; observed 2027-01-02",
+      "verifiedAt": "2027-01-02",
       "staleAfterDays": 60,
       "notes": "Android-platform evidence for meaningful labels, accessibility actions, built-in platform behavior, non-color cues, accessible media, TalkBack, and switch access."
     },
     {
-      "url": "https://learn.microsoft.com/en-us/xbox/accessibility/guidelines",
+      "url": "https://docs.xbox.com/build/game-principles/accessibility/xbox-accessibility-guidelines",
       "sourceType": "official-docs",
-      "versionScope": "Xbox Accessibility Guidelines and current linked guidance available 2026-09-04",
-      "verifiedAt": "2026-11-03",
+      "versionScope": "Current Xbox Game Development Documentation accessibility guidelines, last modified 2026-12-07; observed 2027-01-02. Previous Microsoft Learn V3.2 source is archived.",
+      "verifiedAt": "2027-01-02",
       "staleAfterDays": 60,
       "notes": "Game-specific evidence for alternative input, narration, subtitles/captions, redundant sensory cues, UI navigation, error prevention, and motion settings. XAGs are best-practice guidance, not a compliance claim."
     },

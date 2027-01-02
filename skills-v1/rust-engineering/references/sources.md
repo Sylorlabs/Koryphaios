@@ -18,5 +18,6 @@ Source curation for `rust-engineering`. Routing fixtures and eval IDs remain in 
   - Limit: Cargo feature mechanics do not define the crate's semantic compatibility policy.
 - **The Rust Programming Language**: https://doc.rust-lang.org/book/
   - Preserved use: ownership, borrowing, traits, concurrency, and public language guidance.
+  - Current book reverified 2027-01-02 against the [ownership](https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html), [traits and lifetimes](https://doc.rust-lang.org/book/ch10-00-generics.html), and [concurrency](https://doc.rust-lang.org/book/ch16-00-concurrency.html) chapter guidance. The observed book assumes Rust 1.99.1 or later and Rust 2024 Edition; this is the source scope, not the project's actual toolchain or runtime verdict. Recheck within 60 days.
 
 Miri, sanitizers, or concurrency-model tools are conditional evidence. A clean run covers the explored paths and modeled checks, not all possible unsafe or concurrent executions.
