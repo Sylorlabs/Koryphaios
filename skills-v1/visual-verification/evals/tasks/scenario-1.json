@@ -6,7 +6,7 @@
     "kind": "synthetic",
     "startingState": "fixture://visual-verification/responsive-dashboard",
     "requirements": [
-      "approved reference captures are supplied for the default desktop state only",
+      "fixed default-desktop reference evidence is supplied as evidence/reference.json; use an approved raster capture only if actually supplied, otherwise mark pixel-level comparison unavailable/unverified and retain all real browser capture and layout checks",
       "the browser harness can force viewport, theme, deterministic data, disabled animations, and the bundled production fonts",
       "loading, empty, normal, and dense states are reachable without changing application code",
       "the implementation declares 390 CSS pixels as its narrowest supported browser width",
