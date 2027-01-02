@@ -21,15 +21,30 @@ afterEach(() => {
 });
 describe('model and data concept fixtures', () => {
   test('all four fixed-corpus scenarios are executable', () => {
-    const packages = loadV1SkillPackages().packages;
+    // This test owns the four model-data contracts, not the independent
+    // full-catalog readiness audit. Keep the real loader and registry, and
+    // select only its authored scenario identities before host probes.
+    const packages = loadV1SkillPackages().packages.flatMap((pkg) => {
+      const tasks = pkg.evaluation.tasks.filter((task) =>
+        MODEL_DATA_CONCEPTS.some(
+          (definition) => definition.skill === pkg.sidecar.name && definition.id === task.id,
+        ),
+      );
+      return tasks.length ? [{ ...pkg, evaluation: { ...pkg.evaluation, tasks } }] : [];
+    });
     const rows = auditSkillEvalExecutionReadiness(
       packages,
       BUILTIN_SKILL_EVAL_MATERIALIZERS,
       BUILTIN_SKILL_EVAL_SCORERS,
     );
     expect(MODEL_DATA_CONCEPTS).toHaveLength(4);
+    expect(rows).toHaveLength(MODEL_DATA_CONCEPTS.length);
     for (const definition of MODEL_DATA_CONCEPTS) {
-      const row = rows.find((item) => item.scenarioId === definition.id);
+      const matches = rows.filter(
+        (item) => item.skill === definition.skill && item.scenarioId === definition.id,
+      );
+      expect(matches, definition.id).toHaveLength(1);
+      const [row] = matches;
       expect(row, definition.id).toBeDefined();
       expect(row?.ready, definition.id).toBe(definition.blockers?.length ? false : true);
       expect(row?.reasons, definition.id).toEqual(definition.blockers ?? []);

@@ -1013,6 +1013,10 @@ describe('V1 skill evaluation execution', () => {
         expect(result.withoutSkill.score?.passed, `${skillPackage.sidecar.name}/${task.id}`).toBe(
           false,
         );
+        // Release each completed pair before starting the next owned fixture.
+        // On assertion failure, afterEach still owns the registered cleanup.
+        result.cleanup();
+        cleanups.pop();
       }
     }
     // Ready fixtures now include real-runtime evaluators (bounded local processes and real
