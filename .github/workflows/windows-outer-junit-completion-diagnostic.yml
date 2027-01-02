@@ -1,0 +1,94 @@
+name: V0.5 Windows synthetic native outer JUnit diagnostic
+
+# Purely synthetic reporter provenance and owned-lifecycle research. Not release CI.
+on:
+  push:
+    branches: ['checkpoint/koryphaios-v05-windows-outer-junit-completion-diagnostic-20270102']
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: '1.4.3'
+  KORY_RUN_LIVE_PROVIDER_TESTS: '0'
+  GIT_CONFIG_COUNT: '2'
+  GIT_CONFIG_KEY_0: core.autocrlf
+  GIT_CONFIG_VALUE_0: 'false'
+  GIT_CONFIG_KEY_1: core.eol
+  GIT_CONFIG_VALUE_1: lf
+
+jobs:
+  native-outer-junit:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact diagnostic head
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pinned Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Verify exact research-only source
+        id: source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_OS" = Windows
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_REF" = refs/heads/checkpoint/koryphaios-v05-windows-outer-junit-completion-diagnostic-20270102
+          test "$KORY_RUN_LIVE_PROVIDER_TESTS" = 0
+          test "$(bun --version)" = "$BUN_VERSION"
+          test "$(git config --get core.autocrlf)" = false
+          test "$(git config --get core.eol)" = lf
+          head="$(git rev-parse HEAD)"
+          test "$head" = "$GITHUB_SHA"
+          base='914be072cbfb11c88be1a103338f2454f4ea796a'
+          workflow='.github/workflows/windows-outer-junit-completion-diagnostic.yml'
+          script='scripts/diagnose-bun-outer-junit-completion.mjs'
+          test "$(git rev-parse "$base^{tree}")" = '8d75fe368d74a0d4f63b7e3226ee04594a14c762'
+          test "$(git rev-list --parents -n 1 HEAD)" = "$head $base"
+          test "$(git diff --no-renames --name-status "$base" HEAD)" = "$(printf 'A\t%s\nA\t%s' "$workflow" "$script")"
+          test "$(git ls-tree HEAD -- "$script")" = "100644 blob e8e9990c3761be683f4df0c0b35448c7f3f02f32"$'\t'"$script"
+          test "$(git hash-object --no-filters -- "$script")" = 'e8e9990c3761be683f4df0c0b35448c7f3f02f32'
+          blob="$(git rev-parse --verify "HEAD:$workflow")"
+          test "$(git ls-tree HEAD -- "$workflow")" = "100644 blob $blob"$'\t'"$workflow"
+          test "$(git hash-object --no-filters -- "$workflow")" = "$blob"
+          while IFS=' ' read -r digest p; do
+            test "$(git ls-tree "$base" -- "$p")" = "100644 blob $digest"$'\t'"$p"
+            test "$(git ls-tree HEAD -- "$p")" = "100644 blob $digest"$'\t'"$p"
+            test "$(git hash-object --no-filters -- "$p")" = "$digest"
+          done <<'UNCHANGED_GATES'
+          578b688533f15149387ad66bcdbc90e568da17a0 scripts/test-backend-isolated.ts
+          07adf69892d72ed2f18ea9e7d9dabb3d00dfce19 scripts/test-backend-shards.ts
+          4f81aa771cffd0c09ef3977e2cb642c1ea8c0073 scripts/test-backend-isolated-reconciliation.test.ts
+          1444706aa090c3a8c4d1afc410fe4ac7abbce236 .github/workflows/ci.yml
+          afbfbebe5b6ad1cc7085aee103ee45a4ff88d058 .github/workflows/release-desktop.yml
+          368f21ab49c35fcc682acb98e080df63ef80bd4c .gitattributes
+          259298f906d0c1d7a417f5ce44056739147429b8 bun.lock
+          UNCHANGED_GATES
+          tracked="$(git ls-files -- \
+            ':(glob)backend/__tests__/**/*.test.ts' \
+            ':(glob)backend/src/**/*.test.ts' \
+            ':(glob)backend/test/**/*.test.ts' | LC_ALL=C sort)"
+          test "$(printf '%s\n' "$tracked" | wc -l | tr -d '[:space:]')" = 825
+          test "$(printf '%s\n' "$tracked" | sha256sum | cut -d ' ' -f 1)" = e24fdbd9787b242dccf429822e56c3d92496f21e0bcc1913a16731e5cf64b47c
+          test -z "$(git status --porcelain --untracked-files=all)"
+
+      - name: Run owned synthetic native reporter cases
+        id: diagnostic
+        run: bun --no-env-file scripts/diagnose-bun-outer-junit-completion.mjs
+
+      - name: Verify diagnostic preserved tracked source
+        if: ${{ !cancelled() && steps.source.outcome == 'success' && (steps.diagnostic.outcome == 'success' || steps.diagnostic.outcome == 'failure') }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --quiet HEAD --
+          test -z "$(git status --porcelain --untracked-files=all)"
+          test "$(git hash-object --no-filters -- 'scripts/diagnose-bun-outer-junit-completion.mjs')" = 'e8e9990c3761be683f4df0c0b35448c7f3f02f32'
