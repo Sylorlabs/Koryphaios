@@ -40,6 +40,9 @@ export interface SkillEvalFixtureMaterializer {
   id: string;
   /** A runnable component exercise is not necessarily a complete full-task environment. */
   readinessBlockers?: readonly string[];
+  /** Explicitly identical, receiver-independent host probe for UI health snapshots only.
+   * The ordinary evaluator and execution admission still use readinessBlockers. */
+  healthReadinessProbe?: () => readonly string[];
   /**
    * The fixture drives a real external runtime (bounded child processes, real browser sessions)
    * rather than an in-process simulation. Such fixtures own dedicated red/green end-to-end tests,

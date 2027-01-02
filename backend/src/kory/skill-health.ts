@@ -13,6 +13,10 @@ import {
   SKILL_PREVIEW_RELEASE,
   type SkillPreviewAssessment,
 } from './skill-preview';
+import {
+  createHealthReadinessObservationScope,
+  type HealthReadinessObservationScope,
+} from '../eval/skills/skill-eval-health-readiness-observation';
 
 export interface SkillHealthRecord {
   name: string;
@@ -113,6 +117,7 @@ export function buildSkillHealthRecord(
 
 function createHealthRecordScorer(
   projectRoot: string,
+  healthReadinessScope?: HealthReadinessObservationScope,
 ): (skill: SkillRevision) => SkillHealthRecord {
   const stewards = new Map(listSkillStewards(projectRoot).map((item) => [item.skill, item]));
   const usage = new Map(listSkillUsage(projectRoot).map((item) => [item.skill, item]));
@@ -179,6 +184,7 @@ function createHealthRecordScorer(
         gate,
         (runsByName.get(skill.name) ?? 0) - revisionRuns.length,
         (failuresByName.get(skill.name) ?? 0) - revisionRuns.filter(unsuccessful).length,
+        healthReadinessScope,
       ),
     };
   };
@@ -188,7 +194,7 @@ async function healthSnapshot(
   projectRoot: string,
   revisions: SkillRevision[],
 ): Promise<SkillHealthSnapshot> {
-  const score = createHealthRecordScorer(projectRoot);
+  const score = createHealthRecordScorer(projectRoot, createHealthReadinessObservationScope());
   const records: SkillHealthRecord[] = [];
   let sliceStartedAt = performance.now();
   for (const skill of revisions) {

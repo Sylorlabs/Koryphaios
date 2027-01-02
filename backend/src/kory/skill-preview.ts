@@ -11,6 +11,7 @@ import {
 } from './skill-evaluations';
 import { currentV1SkillEvaluationContracts } from '../eval/skills/skill-eval-current-contract';
 import { externalEnvironmentBlockerFor } from '../eval/skills/skill-eval-external-environment-boundaries';
+import type { HealthReadinessObservationScope } from '../eval/skills/skill-eval-health-readiness-observation';
 
 export const SKILL_PREVIEW_RELEASE = Object.freeze(manifest);
 export type SkillPreviewStatus = 'qualified' | 'evaluating' | 'blocked' | 'unmeasured';
@@ -89,17 +90,22 @@ function packageFor(name: string) {
     (p) => p.sidecar.name === name,
   );
 }
-function executionBoundaries(skillPackage: NonNullable<ReturnType<typeof packageFor>>) {
+function executionBoundaries(
+  skillPackage: NonNullable<ReturnType<typeof packageFor>>,
+  healthReadinessScope?: HealthReadinessObservationScope,
+) {
   const name = skillPackage.sidecar.name;
   const cached = environments.get(name);
   if (cached && Date.now() - cached.at < CACHE_MS) return cached;
   const tasks = skillPackage.evaluation.tasks;
   const reasons: string[] = [];
   let unavailable = 0;
+  const previousHealthObservations = healthReadinessScope?.uses ?? 0;
   try {
     const contracts = currentV1SkillEvaluationContracts(
       skillPackage,
       CURRENT_SKILL_EVAL_CONTRACT_VERSION,
+      healthReadinessScope,
     );
     for (const task of tasks) {
       const contract = contracts.get(task.id);
@@ -130,7 +136,11 @@ function executionBoundaries(skillPackage: NonNullable<ReturnType<typeof package
     unavailable,
     reasons: [...new Set(reasons)],
   };
-  environments.set(name, value);
+  // A shared UI observation is not an execution-admission cache entry. Keep
+  // the existing environment cache for calculations that did not use it.
+  if (!healthReadinessScope || healthReadinessScope.uses === previousHealthObservations) {
+    environments.set(name, value);
+  }
   return value;
 }
 
@@ -143,6 +153,7 @@ export function previewAssessmentFor(
   knownGate?: SkillPromotionGate | null,
   priorRevisionRuns?: number,
   priorRevisionFailures?: number,
+  healthReadinessScope?: HealthReadinessObservationScope,
 ): SkillPreviewAssessment | undefined {
   const skillPackage = packageFor(skill.name);
   if (!skillPackage) return;
@@ -167,7 +178,10 @@ export function previewAssessmentFor(
     } else if (!priorRevisionRuns && !gate) evidenceUnavailable = true;
   }
   if (knownGate === undefined && ledgerStamp(root) !== stamp) evidenceUnavailable = true;
-  const execution = executionBoundaries(skillPackage);
+  const execution = executionBoundaries(
+    skillPackage,
+    knownGate === undefined ? undefined : healthReadinessScope,
+  );
   const stale = skillPackage.sidecar.sources.filter(
     (source) => sourceFreshness(source) === 'stale',
   );

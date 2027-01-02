@@ -5,6 +5,7 @@ import { EMBEDDED_CURRENT_V1_SKILL_EVALUATION_CONTRACTS } from './skill-eval-emb
 import { currentEmbeddedV1SkillEvaluationContracts } from './skill-eval-embedded-contract-validation';
 import type { SkillEvalScenarioV3 } from './skill-eval-harness';
 import type { V1CompiledSkillPackage } from '../../kory/skill-packages';
+import type { HealthReadinessObservationScope } from './skill-eval-health-readiness-observation';
 
 export interface CurrentV1SkillEvaluationContract {
   evaluationContractVersion: number;
@@ -24,6 +25,7 @@ export interface CurrentV1SkillEvaluationContract {
 export function currentV1SkillEvaluationContracts(
   skillPackage: V1CompiledSkillPackage,
   contractVersion: number,
+  healthReadinessScope?: HealthReadinessObservationScope,
 ): ReadonlyMap<string, CurrentV1SkillEvaluationContract> {
   const contracts = new Map<string, CurrentV1SkillEvaluationContract>();
   // Fixtures include optional browser/native runtimes. Resolve only at the gate.
@@ -71,6 +73,7 @@ export function currentV1SkillEvaluationContracts(
     id: string;
     matches: (scenario: SkillEvalScenarioV3) => boolean;
     readinessBlockers?: readonly string[] | (() => readonly string[] | undefined);
+    healthReadinessProbe?: () => readonly string[];
   }>;
   const scorerRegistry = scorers as Array<{
     id: string;
@@ -97,8 +100,17 @@ export function currentV1SkillEvaluationContracts(
     const selected = matched[0];
     // A dynamic readiness getter can probe a host runtime. Read it once so
     // the same contract uses one observation instead of re-running the probe.
-    const readiness = selected?.readinessBlockers;
-    const declared = typeof readiness === 'function' ? readiness.call(selected) : readiness;
+    const healthProbe =
+      healthReadinessScope && selected && Object.hasOwn(selected, 'healthReadinessProbe')
+        ? selected.healthReadinessProbe
+        : undefined;
+    let declared: readonly string[] | undefined;
+    if (healthReadinessScope && typeof healthProbe === 'function') {
+      declared = healthReadinessScope.observe(healthProbe);
+    } else {
+      const readiness = selected?.readinessBlockers;
+      declared = typeof readiness === 'function' ? readiness.call(selected) : readiness;
+    }
     const readinessBlockers = [
       ...new Set(
         (declared ?? []).filter(

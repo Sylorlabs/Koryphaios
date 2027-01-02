@@ -312,10 +312,14 @@ function inspectReadiness(): { blockers: string[]; tools: ReadyTools | null } {
   };
 }
 
+function registeredAndroidComposeHostReadiness(): string[] {
+  return inspectReadiness().blockers;
+}
+
 /** This reports blockers only. It never claims instrumentation was executed. */
 export function androidComposeNativeReadiness(scenarioId: AndroidScenario): string[] {
   if (scenarioId !== EDIT && scenarioId !== FEED) return ['Unknown Android Compose scenario'];
-  return inspectReadiness().blockers;
+  return registeredAndroidComposeHostReadiness();
 }
 
 function fixedContent(relativePath: string, scenarioId: AndroidScenario): string {
@@ -795,6 +799,7 @@ export const ANDROID_COMPOSE_NATIVE_MATERIALIZERS: readonly SkillEvalFixtureMate
   {
     id: 'android-compose/native-edit-process-recreation@2',
     realRuntime: true,
+    healthReadinessProbe: registeredAndroidComposeHostReadiness,
     get readinessBlockers() {
       return androidComposeNativeReadiness(EDIT);
     },
@@ -804,6 +809,7 @@ export const ANDROID_COMPOSE_NATIVE_MATERIALIZERS: readonly SkillEvalFixtureMate
   {
     id: 'android-compose/native-feed-lazy-identity@2',
     realRuntime: true,
+    healthReadinessProbe: registeredAndroidComposeHostReadiness,
     get readinessBlockers() {
       return androidComposeNativeReadiness(FEED);
     },

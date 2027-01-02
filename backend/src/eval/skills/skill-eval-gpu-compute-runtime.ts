@@ -154,7 +154,11 @@ function contractContent(id: GPUScenario): string {
 /** A candidate sees the defective starting file and a README, never the evaluator hosts or repairs. */
 export function materializeGPUComputeFixture(destination: string, id: GPUScenario): void {
   if (id !== REDUCTION && id !== PIPELINE) throw new Error('Unknown gpu-compute scenario');
-  writeFixtureFile(destination, CANDIDATE_FILES[id], fixedBytes(CANDIDATE_FILES[id]).toString('utf8'));
+  writeFixtureFile(
+    destination,
+    CANDIDATE_FILES[id],
+    fixedBytes(CANDIDATE_FILES[id]).toString('utf8'),
+  );
   writeFixtureFile(destination, OTHER_FILE[id], fixedBytes(OTHER_FILE[id]).toString('utf8'));
   writeFixtureFile(destination, CONTRACT, contractContent(id));
   const readme =
@@ -245,7 +249,8 @@ function sourceIntegrity(root: string, id: GPUScenario): string | null {
     const sibling = safeRegular(root, OTHER_FILE[id]);
     if (!sibling || !sibling.equals(fixedBytes(OTHER_FILE[id])))
       return 'Sibling-scenario source changed: ' + OTHER_FILE[id];
-    if (existsSync(join(root, 'evaluator'))) return 'Candidate workspace must not contain evaluator hosts or repairs';
+    if (existsSync(join(root, 'evaluator')))
+      return 'Candidate workspace must not contain evaluator hosts or repairs';
     return null;
   } catch (error) {
     return 'Invalid or unsafe gpu-compute candidate snapshot: ' + String(error);
@@ -264,8 +269,7 @@ function inspectReadiness(): { blockers: string[]; ready: ReadyGPU | null } {
   const blockers: string[] = [];
   const developer =
     process.env.KORY_GPU_EVAL_DEVELOPER_DIR || process.env.DEVELOPER_DIR || DEFAULT_DEVELOPER;
-  if (!existsSync(developer))
-    blockers.push('developer directory missing: ' + developer);
+  if (!existsSync(developer)) blockers.push('developer directory missing: ' + developer);
   const swiftcRes = run(XCRUN, ['-f', 'swiftc'], undefined, 15_000, developer);
   const swiftc = swiftcRes.stdout.trim();
   if (swiftcRes.code !== 0 || !swiftc || !existsSync(swiftc))
@@ -351,12 +355,7 @@ function buildHost(
   };
 }
 
-function runReduction(
-  target: ReadyGPU,
-  root: string,
-  work: string,
-  result: GPUResult,
-): void {
+function runReduction(target: ReadyGPU, root: string, work: string, result: GPUResult): void {
   const hostSrc = join(work, 'ReductionHost.swift');
   writeFileSync(hostSrc, fixedBytes('evaluator/ReductionHost.swift'));
   const built = buildHost(target, work, [hostSrc], 'reduction-host');
@@ -391,12 +390,7 @@ function runReduction(
   result.evidence.push('reduction numbers: ' + nums);
 }
 
-function runPipeline(
-  target: ReadyGPU,
-  root: string,
-  work: string,
-  result: GPUResult,
-): void {
+function runPipeline(target: ReadyGPU, root: string, work: string, result: GPUResult): void {
   // The evaluator host must be the module's entry file literally named
   // main.swift (Swift top-level code rule), compiled with the candidate's
   // Pipeline.swift outside the candidate workspace.
@@ -405,7 +399,12 @@ function runPipeline(
   const hostMain = join(hostDir, 'main.swift');
   writeFileSync(hostMain, fixedBytes('evaluator/main-pipeline.swift'));
   const candidateSwift = join(root, 'Sources/Pipeline.swift');
-  const built = buildHost(target, hostDir, [hostMain, candidateSwift], join(hostDir, 'pipeline-host-bin'));
+  const built = buildHost(
+    target,
+    hostDir,
+    [hostMain, candidateSwift],
+    join(hostDir, 'pipeline-host-bin'),
+  );
   result.checks.push({ id: 'compile-pipeline-host', passed: built.ok, detail: built.detail });
   if (!built.ok) {
     result.blockers.push('Evaluator pipeline host failed to compile with candidate Pipeline.swift');
@@ -484,12 +483,13 @@ export function runGPUComputeRuntime(root: string, id: GPUScenario): GPUResult {
     result.blockers.push('gpu-compute evaluator error: ' + String(error));
   }
   result.passed =
-    result.blockers.length === 0 && result.checks.length > 0 && result.checks.every((c) => c.passed);
+    result.blockers.length === 0 &&
+    result.checks.length > 0 &&
+    result.checks.every((c) => c.passed);
   if (!result.passed && !result.blockers.length)
     result.blockers.push('GPU execution or correctness checks failed');
   result.proof = result.passed ? 'metal-gpu' : 'unavailable';
-  if (result.deviceName)
-    result.evidence.push('Executed on Metal device: ' + result.deviceName);
+  if (result.deviceName) result.evidence.push('Executed on Metal device: ' + result.deviceName);
   result.evidence.push(
     ...result.checks.map((c) => (c.passed ? 'PASS ' : 'FAIL ') + c.id + ': ' + c.detail),
     ...result.blockers.map((b) => 'BLOCKED ' + b),
@@ -505,8 +505,7 @@ export function runGPUComputeControl(
   const root = mkdtempSync(join(tmpdir(), 'kory-gpu-v1-control-'));
   materializeGPUComputeFixture(root, id);
   if (variant === 'repaired') {
-    const repairedName =
-      id === REDUCTION ? 'ReductionKernel.metal' : 'Pipeline.swift';
+    const repairedName = id === REDUCTION ? 'ReductionKernel.metal' : 'Pipeline.swift';
     copyFileSync(
       join(BASE, 'evaluator/repaired', repairedName),
       join(root, 'Sources', repairedName),
@@ -531,6 +530,7 @@ export const GPU_COMPUTE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] 
   {
     id: 'gpu-compute/metal-reduction-v1@2',
     realRuntime: true,
+    healthReadinessProbe: gpuComputeReadiness,
     get readinessBlockers() {
       return gpuComputeReadiness();
     },
@@ -540,6 +540,7 @@ export const GPU_COMPUTE_MATERIALIZERS: readonly SkillEvalFixtureMaterializer[] 
   {
     id: 'gpu-compute/metal-pipeline-v1@1',
     realRuntime: true,
+    healthReadinessProbe: gpuComputeReadiness,
     get readinessBlockers() {
       return gpuComputeReadiness();
     },
