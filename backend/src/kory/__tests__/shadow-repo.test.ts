@@ -23,6 +23,7 @@ import {
   existsSync,
   readFileSync,
   realpathSync,
+  lstatSync,
   renameSync,
   symlinkSync,
   utimesSync,
@@ -36,26 +37,51 @@ const TEST_DIR = join(
 );
 
 function gitInit(dir: string): void {
-  spawnSync(['git', 'init', '-b', 'main'], { cwd: dir, stdout: 'pipe', stderr: 'pipe' });
-  spawnSync(['git', 'config', 'user.email', 'test@test.com'], {
+  const initialized = spawnSync(['git', 'init', '-b', 'main'], {
     cwd: dir,
     stdout: 'pipe',
     stderr: 'pipe',
   });
-  spawnSync(['git', 'config', 'user.name', 'Test'], { cwd: dir, stdout: 'pipe', stderr: 'pipe' });
-  // Windows defaults (core.autocrlf=true, 260-char path limit) break
-  // cross-platform tests: CRLF alters file content after git restore, and
-  // long shadow ref paths exceed MAX_PATH. Disable both explicitly.
-  spawnSync(['git', 'config', 'core.autocrlf', 'false'], {
-    cwd: dir,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
-  spawnSync(['git', 'config', 'core.longpaths', 'true'], {
-    cwd: dir,
-    stdout: 'pipe',
-    stderr: 'pipe',
-  });
+  expect(initialized.exitCode).toBe(0);
+  // Each caller owns a fresh disposable repository. Batch only the same four
+  // local settings, rather than starting four separate Git config processes.
+  // CRLF and Windows path-length behavior remain explicit.
+  const gitDir = join(dir, '.git');
+  const gitDirInfo = lstatSync(gitDir);
+  expect(gitDirInfo.isDirectory() && !gitDirInfo.isSymbolicLink()).toBe(true);
+  const config = join(gitDir, 'config');
+  const configInfo = lstatSync(config);
+  expect(configInfo.isFile() && !configInfo.isSymbolicLink() && configInfo.nlink === 1).toBe(true);
+  const initialConfig = readFileSync(config);
+  const localSettings =
+    '\n[user]\n\temail = test@test.com\n\tname = Test\n[core]\n\tautocrlf = false\n\tlongpaths = true\n';
+  writeFileSync(config, localSettings, { flag: 'a' });
+  expect(
+    readFileSync(config).equals(Buffer.concat([initialConfig, Buffer.from(localSettings)])),
+  ).toBe(true);
+
+  // The real Git parser must see exactly one value for each intended key.
+  // No inherited configuration or include file participates in this readback.
+  const configured = spawnSync(
+    [
+      'git',
+      '--git-dir',
+      gitDir,
+      'config',
+      '--local',
+      '--no-includes',
+      '--get-regexp',
+      '^(user\\.(email|name)|core\\.(autocrlf|longpaths))$',
+    ],
+    { cwd: dir, stdout: 'pipe', stderr: 'pipe' },
+  );
+  expect(configured.exitCode).toBe(0);
+  expect(new TextDecoder().decode(configured.stdout).trim().split(/\r?\n/u).sort()).toEqual([
+    'core.autocrlf false',
+    'core.longpaths true',
+    'user.email test@test.com',
+    'user.name Test',
+  ]);
 }
 
 function createCommittedRepo(dir: string): void {
